@@ -1,0 +1,252 @@
+package projectpbl;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.sql.*;
+
+public class TextEncryptionDecryptionDB extends JFrame implements ActionListener {
+
+    private JTextArea inputArea, outputArea, logArea;
+    private JTextField keyField;
+    private JButton encryptButton, decryptButton, clearButton, viewButton;
+    private JLabel titleLabel, keyLabel;
+
+    // Database details
+    private final String DB_URL = "jdbc:mysql://localhost:3306/encryptiondb";
+    private final String DB_USER = "root";
+    private final String DB_PASS = "tiger2501";
+
+    public TextEncryptionDecryptionDB() {
+        setTitle("Text Encryption & Decryption Tool (Vigenère Cipher)");
+        setSize(900, 600);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout());
+
+        // Title
+        titleLabel = new JLabel("Text Encryption & Decryption Tool", SwingConstants.CENTER);
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 22));
+        titleLabel.setOpaque(true);
+        titleLabel.setBackground(new Color(30, 144, 255));
+        titleLabel.setForeground(Color.WHITE);
+        titleLabel.setBorder(BorderFactory.createEmptyBorder(15, 10, 15, 10));
+        add(titleLabel, BorderLayout.NORTH);
+
+        // Input & Output areas
+        inputArea = new JTextArea(5, 50);
+        outputArea = new JTextArea(5, 50);
+        outputArea.setEditable(false);
+        inputArea.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+        outputArea.setFont(new Font("Segoe UI", Font.BOLD, 16));
+
+        JScrollPane inputScroll = new JScrollPane(inputArea);
+        inputScroll.setBorder(BorderFactory.createTitledBorder("Input Text"));
+        JScrollPane outputScroll = new JScrollPane(outputArea);
+        outputScroll.setBorder(BorderFactory.createTitledBorder("Output Text"));
+
+        // Key input
+        keyLabel = new JLabel("Secret Key:");
+        keyLabel.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        keyField = new JTextField(15);
+
+        JPanel keyPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 5));
+        keyPanel.add(keyLabel);
+        keyPanel.add(keyField);
+
+        JPanel textPanel = new JPanel(new BorderLayout(10, 10));
+        JPanel areasPanel = new JPanel(new GridLayout(2,1,10,10));
+        areasPanel.add(inputScroll);
+        areasPanel.add(outputScroll);
+        textPanel.add(areasPanel, BorderLayout.CENTER);
+        textPanel.add(keyPanel, BorderLayout.SOUTH);
+        textPanel.setBorder(BorderFactory.createEmptyBorder(10, 20, 10, 20));
+
+        add(textPanel, BorderLayout.CENTER);
+
+        // Buttons
+        encryptButton = createButton("Encrypt", new Color(0, 123, 255));
+        decryptButton = createButton("Decrypt", new Color(40, 167, 69));
+        clearButton = createButton("Clear", new Color(220, 53, 69));
+        viewButton = createButton("View Records", new Color(255, 193, 7));
+
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 25, 10));
+        buttonPanel.add(encryptButton);
+        buttonPanel.add(decryptButton);
+        buttonPanel.add(clearButton);
+        buttonPanel.add(viewButton);
+        add(buttonPanel, BorderLayout.SOUTH);
+
+        // Log area
+        logArea = new JTextArea(6, 25);
+        logArea.setEditable(false);
+        logArea.setFont(new Font("Consolas", Font.PLAIN, 14));
+        logArea.setBackground(new Color(245, 245, 245));
+        JScrollPane logScroll = new JScrollPane(logArea);
+        logScroll.setBorder(BorderFactory.createTitledBorder("Activity Log"));
+        add(logScroll, BorderLayout.EAST);
+
+        setupDatabase();
+    }
+
+    private JButton createButton(String text, Color color) {
+        JButton button = new JButton(text);
+        button.setBackground(color);
+        button.setForeground(Color.WHITE);
+        button.setFocusPainted(false);
+        button.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        button.setOpaque(true);
+        button.setContentAreaFilled(true);
+        button.setBorderPainted(false);
+        button.addActionListener(this);
+        return button;
+    }
+
+    private void setupDatabase() {
+        try (Connection conn = DriverManager.getConnection(DB_URL, DB_USER, DB_PASS);
+             Statement stmt = conn.createStatement()) {
+
+            String createTable = "CREATE TABLE IF NOT EXISTS encryption_data (" +
+                    "id INT AUTO_INCREMENT PRIMARY KEY, " +
+                    "original_text TEXT, " +
+                    "encrypted_text TEXT, " +
+                    "decrypted_text TEXT)";
+            stmt.executeUpdate(createTable);
+
+            logArea.append("[INFO] Database ready.\n");
+
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Database setup error: " + e.getMessage());
+        }
+    }
+
+    // Vigenère Cipher Encryption
+    private String encryptVigenere(String text, String key) {
+        StringBuilder result = new StringBuilder();
+        key = key.toUpperCase();
+        int keyIndex = 0;
+        for (char c : text.toCharArray()) {
+            if (Character.isLetter(c)) {
+                char base = Character.isUpperCase(c) ? 'A' : 'a';
+                int shift = key.charAt(keyIndex % key.length()) - 'A';
+                c = (char)((c - base + shift) % 26 + base);
+                keyIndex++;
+            }
+            result.append(c);
+        }
+        outputArea.setForeground(new Color(0, 102, 204)); // blue
+        return result.toString();
+    }
+
+    private String decryptVigenere(String text, String key) {
+        StringBuilder result = new StringBuilder();
+        key = key.toUpperCase();
+        int keyIndex = 0;
+        for (char c : text.toCharArray()) {
+            if (Character.isLetter(c)) {
+                char base = Character.isUpperCase(c) ? 'A' : 'a';
+                int shift = key.charAt(keyIndex % key.length()) - 'A';
+                c = (char)((c - base - shift + 26) % 26 + base);
+                keyIndex++;
+            }
+            result.append(c);
+        }
+        outputArea.setForeground(new Color(0, 153, 51)); // green
+        return result.toString();
+    }
+
+    private void saveToDatabase(String original, String encrypted, String decrypted) {
+        String query = "INSERT INTO encryption_data (original_text, encrypted_text, decrypted_text) VALUES (?, ?, ?)";
+        try (Connection conn = DriverManager.getConnection(DB_URL, DB_USER, DB_PASS);
+             PreparedStatement ps = conn.prepareStatement(query)) {
+
+            ps.setString(1, original);
+            ps.setString(2, encrypted);
+            ps.setString(3, decrypted);
+            ps.executeUpdate();
+
+        } catch (SQLException e) {
+            logArea.append("[ERROR] DB insert failed: " + e.getMessage() + "\n");
+        }
+    }
+
+    private void viewRecords() {
+        StringBuilder records = new StringBuilder("ID | Original | Encrypted | Decrypted\n");
+        records.append("-------------------------------------------------\n");
+
+        String query = "SELECT * FROM encryption_data";
+        try (Connection conn = DriverManager.getConnection(DB_URL, DB_USER, DB_PASS);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(query)) {
+
+            while (rs.next()) {
+                records.append(rs.getInt("id")).append(" | ")
+                        .append(rs.getString("original_text")).append(" | ")
+                        .append(rs.getString("encrypted_text")).append(" | ")
+                        .append(rs.getString("decrypted_text")).append("\n");
+            }
+
+            JTextArea textArea = new JTextArea(records.toString());
+            textArea.setEditable(false);
+            JScrollPane scrollPane = new JScrollPane(textArea);
+            scrollPane.setPreferredSize(new Dimension(650, 300));
+            JOptionPane.showMessageDialog(this, scrollPane, "Database Records", JOptionPane.INFORMATION_MESSAGE);
+
+        } catch (SQLException e) {
+            logArea.append("[ERROR] Fetch records failed: " + e.getMessage() + "\n");
+        }
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        String inputText = inputArea.getText().trim();
+        String key = keyField.getText().trim();
+
+        if (key.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Please enter a secret key!");
+            return;
+        }
+
+        if (e.getSource() == encryptButton) {
+            if (inputText.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Enter text to encrypt!");
+                return;
+            }
+            String encrypted = encryptVigenere(inputText, key);
+            outputArea.setText(encrypted);
+            saveToDatabase(inputText, encrypted, "");
+            logArea.append("[INFO] Text encrypted & saved.\n");
+
+        } else if (e.getSource() == decryptButton) {
+            if (inputText.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Enter text to decrypt!");
+                return;
+            }
+            String decrypted = decryptVigenere(inputText, key);
+            outputArea.setText(decrypted);
+            saveToDatabase("", inputText, decrypted);
+            logArea.append("[INFO] Text decrypted & saved.\n");
+
+        } else if (e.getSource() == clearButton) {
+            inputArea.setText("");
+            outputArea.setText("");
+            keyField.setText("");
+            logArea.append("[INFO] Cleared input, output & key.\n");
+
+        } else if (e.getSource() == viewButton) {
+            viewRecords();
+            logArea.append("[INFO] Viewed database records.\n");
+        }
+    }
+
+    public static void main(String[] args) {
+        try {
+            Class.forName("com.mysql.cj.jdbc.Driver");
+        } catch (ClassNotFoundException e) {
+            JOptionPane.showMessageDialog(null, "MySQL JDBC Driver not found.");
+            return;
+        }
+
+        SwingUtilities.invokeLater(() -> new TextEncryptionDecryptionDB().setVisible(true));
+    }
+}
